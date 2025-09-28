@@ -1,0 +1,9 @@
+.vscode/
+build/
+data/
+index/
+lib/diskann/libdiskann.a
+lib/faiss/libfaiss.a
+log/
+test/.vscode/
+test/build/
