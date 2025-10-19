@@ -107,22 +107,28 @@ void VectorTest::storage_test() {
     GlobalLogger->info("Storage test {}", indexTypeToString(index->getIndexType()));
     MemoryMonitor mem_monitor;
     mem_monitor.start();
-    index->load(config["index_path"]);
+    try {
+        index->load(config["index_path"]);
+    } catch (const std::exception& e) {
+        GlobalLogger->error("Load index error: {}", e.what());
+    }
 
+    int query_count = 100000;
+    int dim = 128; // 默认128维
+    if (config.find("dim") != config.end()) {
+        dim = std::stoi(config["dim"]);
+    }
+    int topk = 10;
+    if (config.find("topk") != config.end()) {
+        topk = std::stoi(config["topk"]);
+    }
+    std::vector<float> query = randVec(dim, query_count);
+    std::vector<uint32_t> ids_res(topk, 0);
+    std::vector<float> distances_res(topk, 0.0);
+    for (int i = 0; i < query_count; i++) {
+        index->search(std::vector<float>(query.begin() + i * dim, query.begin() + (i + 1) * dim), topk, ids_res, distances_res);
+    }
     std::this_thread::sleep_for(std::chrono::seconds(10));
-    // int query_count = 100000;
-    // int dim = 128; // 默认128维
-    // if (config.find("dim") != config.end()) {
-    //     dim = std::stoi(config["dim"]);
-    // }
-    // int topk = 10;
-    // if (config.find("topk") != config.end()) {
-    //     topk = std::stoi(config["topk"]);
-    // }
-    // std::vector<float> query = randVec(dim, query_count);
-    // for (int i = 0; i < query_count; i++) {
-    //     index->search(std::vector<float>(query.begin() + i * dim, query.begin() + (i + 1) * dim), topk);
-    // }
 
     mem_monitor.stop();
     GlobalLogger->info("Storage test memory usage: {} %", mem_monitor.getAverageMemoryUsage());
@@ -131,7 +137,11 @@ void VectorTest::storage_test() {
 void VectorTest::dynamic_test() {
     GlobalLogger->info("Dynamic test {}", indexTypeToString(index->getIndexType()));
 
-    index->load(config["index_path"]);
+    try {
+        index->load(config["index_path"]);
+    } catch (const std::exception& e) {
+        GlobalLogger->error("Load index error: {}", e.what());
+    }
 
     Stat stat(2);
     stat.setOperationName(OperationType::WRITE, "Write");
@@ -177,9 +187,18 @@ void VectorTest::dynamic_test() {
 void VectorTest::recall_test() {
     GlobalLogger->info("Recall test {}", indexTypeToString(index->getIndexType()));
 
-    index->load(config["index_path"]);
-    flat_index = new FlatIndex(config["flat_index_conf"]);
-    flat_index->load(config["flat_index_path"]);
+    try {
+        index->load(config["index_path"]);
+    } catch (const std::exception& e) {
+        GlobalLogger->error("Load index error: {}", e.what());
+    }
+
+    try {
+        flat_index = new FlatIndex(config["flat_index_conf"]);
+        flat_index->load(config["flat_index_path"]);
+    } catch (const std::exception& e) {
+        GlobalLogger->error("Load flat index error: {}", e.what());
+    }
 
     const std::string query_path = config["query_path"];
     if (query_path.empty()) {

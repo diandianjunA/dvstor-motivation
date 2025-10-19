@@ -4,7 +4,9 @@
 #include <stdexcept>
 
 IndexType indexTypeFromString(const std::string& type_str) {
-    if (type_str == "HNSW") {
+    if (type_str == "FLAT") {
+        return IndexType::FLAT;
+    } else if (type_str == "HNSW") {
         return IndexType::HNSW;
     } else if (type_str == "DiskANN") {
         return IndexType::DiskANN;
@@ -19,6 +21,7 @@ IndexType indexTypeFromString(const std::string& type_str) {
 
 const std::string indexTypeToString(IndexType index_type) {
     switch (index_type) {
+        case IndexType::FLAT: return "FLAT";
         case IndexType::HNSW: return "HNSW";
         case IndexType::DiskANN: return "DiskANN";
         case IndexType::PipeANN: return "PipeANN";
