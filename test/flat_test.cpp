@@ -6,9 +6,9 @@
 
 // TEST(DISABLED_HNSWTest, save) {
 TEST(FlatTest, save) {
-    FlatIndex flat_index("../../config/index_conf/flat.ini");
+    FlatIndex flat_index("../../config/index_conf/flat128dim.ini");
     // 读取数据
-    const std::string data_path = "../../data/sift/sift_base.fvecs";
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
     auto [data, p] = read_fvecs(data_path);
     int num = p.first;
     int dim = p.second;
@@ -18,12 +18,20 @@ TEST(FlatTest, save) {
         ids[i] = i + 1;
     }
     EXPECT_NO_THROW(flat_index.build(vec, ids));
-    EXPECT_NO_THROW(flat_index.save("../../index/flat_index/index1"));
+    EXPECT_NO_THROW(flat_index.save("/data1/xjs/index/flat_index/128dim10K"));
+}
+
+TEST(FLATTest, build) {
+    FlatIndex flat_index("../../config/index_conf/flat128dim.ini");
+    // 读取数据
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
+    EXPECT_NO_THROW(flat_index.build(data_path));
+    EXPECT_NO_THROW(flat_index.save("/data1/xjs/index/flat_index/128dim10K"));
 }
 
 TEST(FlatTest, load) {
-    FlatIndex flat_index("../../config/index_conf/flat.ini");
-    EXPECT_NO_THROW(flat_index.load("../../index/flat_index/index1"));
+    FlatIndex flat_index("../../config/index_conf/flat128dim.ini");
+    EXPECT_NO_THROW(flat_index.load("/data1/xjs/index/flat_index/128dim10K"));
     std::vector<float> query(128, 0.5); // 128维向量，所有值为0.5
     std::vector<uint32_t> ids_res;
     std::vector<float> distances_res;
@@ -36,8 +44,8 @@ TEST(FlatTest, load) {
 
 // TEST(DISABLED_HNSWTest, insert) {
 TEST(FlatTest, insert) {
-    FlatIndex flat_index("../../config/index_conf/flat.ini");
-    EXPECT_NO_THROW(flat_index.load("../../index/flat_index/index1"));
+    FlatIndex flat_index("../../config/index_conf/flat128dim.ini");
+    EXPECT_NO_THROW(flat_index.load("/data1/xjs/index/flat_index/128dim10K"));
     int count = 1000;
     std::vector<float> vec = randVec(128, count); // 128维向量
     std::vector<uint32_t> ids(count, 0); // 向量ID为1
@@ -49,8 +57,8 @@ TEST(FlatTest, insert) {
 
 // TEST(DISABLED_HNSWTest, search) {
 TEST(FlatTest, search) {
-    FlatIndex flat_index("../../config/index_conf/flat.ini");
-    EXPECT_NO_THROW(flat_index.load("../../index/flat_index/index1"));
+    FlatIndex flat_index("../../config/index_conf/flat128dim.ini");
+    EXPECT_NO_THROW(flat_index.load("/data1/xjs/index/flat_index/128dim10K"));
     int count = 1000;
     std::vector<float> vec = randVec(128, count); // 128维向量
     std::vector<uint32_t> ids(count, 0); // 向量ID为1

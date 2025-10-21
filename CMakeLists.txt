@@ -23,8 +23,7 @@ include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/lib
 )
 
-link_directories(./lib/diskann)
-link_directories(./lib/faiss)
+link_directories(./lib)
 link_directories(/usr/local/lib)
 link_directories(/usr/lib/x86_64-linux-gnu)
 link_directories(/usr/local/cuda/lib64)
@@ -35,12 +34,12 @@ file(GLOB VECTOR_TEST_SOURCES
     src/component/*.cpp
 )
 
-add_executable(main src/main.cpp ${VECTOR_TEST_SOURCES})
+add_executable(vtest src/main.cpp ${VECTOR_TEST_SOURCES})
 
-target_link_libraries(main PRIVATE 
+target_link_libraries(vtest PRIVATE 
+    /home/xjs/dvstor-motivation/lib/libdiskann.a
     spdlog
     pthread
-    diskann
     faiss
     openblas
     lapacke

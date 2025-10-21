@@ -64,3 +64,5 @@ inline void ParallelFor(size_t start, size_t end, size_t numThreads,
 std::pair<float*, std::pair<size_t, size_t>> read_fvecs(const std::string& file_path);
 
 std::vector<float> randVec(int dim, int count);
+
+std::pair<const float*, std::pair<size_t, size_t>> mmap_fvecs(const std::string& file_path);

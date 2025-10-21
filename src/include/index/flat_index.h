@@ -13,6 +13,8 @@ public:
 
     void build(const std::vector<float>& vecs, const std::vector<uint32_t>& ids) override;
 
+    void build(const std::string& dataset_path) override;
+
     void insert(const std::vector<float>& vec, const std::vector<uint32_t>& ids) override;
 
     void search(const std::vector<float>& query, size_t top_k, std::vector<uint32_t>& ids, std::vector<float>& distances) const override;

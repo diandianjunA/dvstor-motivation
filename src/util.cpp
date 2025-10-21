@@ -1,5 +1,11 @@
 #include "util.h"
 #include <fstream>
+#include <sstream>
+#include <iomanip>
+#include <chrono>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <cstring>
 
 std::pair<float*, std::pair<size_t, size_t>> read_fvecs(const std::string& file_path) {
     std::ifstream file(file_path, std::ios::binary);
@@ -47,6 +53,58 @@ std::pair<float*, std::pair<size_t, size_t>> read_fvecs(const std::string& file_
 
     return {data, {num_vectors, dim}};
 }
+
+// 内存映射方式读取 fvecs 文件
+std::pair<const float*, std::pair<size_t, size_t>> mmap_fvecs(const std::string& file_path) {
+    int fd = open(file_path.c_str(), O_RDONLY);
+    if (fd == -1) {
+        throw std::runtime_error("无法打开文件: " + file_path + " - " + strerror(errno));
+    }
+
+    // 获取文件大小
+    size_t file_size = lseek(fd, 0, SEEK_END);
+    lseek(fd, 0, SEEK_SET);
+
+    // 内存映射
+    void* mapped_data = mmap(nullptr, file_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (mapped_data == MAP_FAILED) {
+        close(fd);
+        throw std::runtime_error("mmap 失败: " + std::string(strerror(errno)));
+    }
+
+    // 解析第一个向量获取维度
+    const char* data_ptr = static_cast<const char*>(mapped_data);
+    uint32_t dim;
+    memcpy(&dim, data_ptr, sizeof(uint32_t));
+    
+    // 计算每个向量块的大小
+    size_t vector_size = sizeof(uint32_t) + dim * sizeof(float);
+    
+    // 验证文件大小是否合理
+    if (file_size == 0) {
+        munmap(mapped_data, file_size);
+        close(fd);
+        return {nullptr, {0, 0}};
+    }
+    
+    if (file_size < vector_size) {
+        munmap(mapped_data, file_size);
+        close(fd);
+        throw std::runtime_error("文件太小，无法包含一个完整向量");
+    }
+    
+    if (file_size % vector_size != 0) {
+        munmap(mapped_data, file_size);
+        close(fd);
+        throw std::runtime_error("文件大小不匹配，可能损坏");
+    }
+    
+    // 正确计算向量数量
+    size_t num_vectors = file_size / vector_size;
+    
+    return {static_cast<const float*>(mapped_data), {num_vectors, dim}};
+}
+
 
 std::vector<float> randVec(int dim, int count) {
     std::vector<float> vec(dim * count);

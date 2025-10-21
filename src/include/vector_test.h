@@ -18,6 +18,8 @@ public:
 
     void build();
 
+    void buildknn();
+
     void storage_test();
 
     void dynamic_test();

@@ -1,6 +1,7 @@
 #pragma once
 #include <mutex>
 #include <vector>
+#include <string>
 
 class OperationStat {
 public:
@@ -42,6 +43,10 @@ public:
     void printAll() const;
 
     size_t getOperationCount() const;
+
+    double getTotalTime(size_t operationIndex) const;
+
+    int getCallCount(size_t operationIndex) const;
 
 private:
     std::vector<OperationStat> stats; // 操作统计信息

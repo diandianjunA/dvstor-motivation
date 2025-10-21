@@ -65,3 +65,17 @@ void Stat::printAll() const {
 size_t Stat::getOperationCount() const {
     return stats.size();
 }
+
+double Stat::getTotalTime(size_t operationIndex) const {
+    if (operationIndex < stats.size()) {
+        return stats[operationIndex].getTotalTime();
+    }
+    return 0;
+}
+
+int Stat::getCallCount(size_t operationIndex) const {
+    if (operationIndex < stats.size()) {
+        return stats[operationIndex].getCallCount();
+    }
+    return 0;
+}

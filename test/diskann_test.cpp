@@ -6,9 +6,9 @@
 
 // TEST(DISABLED_HNSWTest, save) {
 TEST(DiskANNTest, save) {
-    DiskANNIndex diskann_index("../../config/index_conf/diskann.ini");
+    DiskANNIndex diskann_index("../../config/index_conf/diskann128dim10K.ini");
     // 读取数据
-    const std::string data_path = "../../data/sift/sift_base.fvecs";
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
     auto [data, p] = read_fvecs(data_path);
     int num = p.first;
     int dim = p.second;
@@ -18,12 +18,20 @@ TEST(DiskANNTest, save) {
         ids[i] = i + 1;
     }
     EXPECT_NO_THROW(diskann_index.build(vec, ids));
-    EXPECT_NO_THROW(diskann_index.save("../../index/diskann_index/index1"));
+    EXPECT_NO_THROW(diskann_index.save("/data1/xjs/index/diskann_index/128dim10K"));
+}
+
+TEST(DiskANNTest, build) {
+    DiskANNIndex diskann_index("../../config/index_conf/diskann128dim10K.ini");
+    // 读取数据
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
+    EXPECT_NO_THROW(diskann_index.build(data_path));
+    EXPECT_NO_THROW(diskann_index.save("/data1/xjs/index/diskann_index/128dim10K"));
 }
 
 TEST(DiskANNTest, load) {
-    DiskANNIndex diskann_index("../../config/index_conf/diskann.ini");
-    EXPECT_NO_THROW(diskann_index.load("../../index/diskann_index/index1"));
+    DiskANNIndex diskann_index("../../config/index_conf/diskann128dim10K.ini");
+    EXPECT_NO_THROW(diskann_index.load("/data1/xjs/index/diskann_index/128dim10K"));
     std::vector<float> query(128, 0.5); // 1024维向量，所有值为0.5
     std::vector<uint32_t> ids_res;
     std::vector<float> distances_res;
@@ -36,8 +44,8 @@ TEST(DiskANNTest, load) {
 
 // TEST(DISABLED_HNSWTest, insert) {
 TEST(DiskANNTest, insert) {
-    DiskANNIndex diskann_index("../../config/index_conf/diskann.ini");
-    EXPECT_NO_THROW(diskann_index.load("../../index/diskann_index/index1"));
+    DiskANNIndex diskann_index("../../config/index_conf/diskann128dim10K.ini");
+    EXPECT_NO_THROW(diskann_index.load("/data1/xjs/index/diskann_index/128dim10K"));
     int count = 1000;
     std::vector<float> vec = randVec(128, count); // 128维向量，所有值为0.5
     std::vector<uint32_t> ids(count, 0); // 向量ID为1
@@ -49,10 +57,10 @@ TEST(DiskANNTest, insert) {
 
 // TEST(DISABLED_HNSWTest, search) {
 TEST(DiskANNTest, search) {
-    DiskANNIndex diskann_index("../../config/index_conf/diskann.ini");
-    EXPECT_NO_THROW(diskann_index.load("../../index/diskann_index/index1"));
+    DiskANNIndex diskann_index("../../config/index_conf/diskann128dim10K.ini");
+    EXPECT_NO_THROW(diskann_index.load("/data1/xjs/index/diskann_index/128dim10K"));
     int count = 1000;
-    std::vector<float> vec = randVec(128, count); // 1024维向量，所有值为0.5
+    std::vector<float> vec = randVec(128, count); // 128维向量，所有值为0.5
     std::vector<uint32_t> ids(count, 0); // 向量ID为1
     for (int i = 0; i < count; i++) {
         ids[i] = i + 1;

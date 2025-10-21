@@ -40,6 +40,9 @@ VectorTest::VectorTest(const std::string& conf) {
     }
     IndexType index_type = indexTypeFromString(config["index_type"]);
     switch (index_type) {
+        case IndexType::FLAT:
+            index = new FlatIndex(config["index_conf"]);
+            break;
         case IndexType::HNSW:
             index = new HNSWIndex(config["index_conf"]);
             break;
@@ -65,7 +68,6 @@ VectorTest::VectorTest(const std::string& conf) {
         // 测试图构建后的存储容量
         storage_test();
     } else if (option == "dynamic") {
-        // 测试动态读写过程中的读写性能
         dynamic_test();
     } else if (option == "recall") {
         // 测试召回率
@@ -77,30 +79,17 @@ VectorTest::VectorTest(const std::string& conf) {
 
 void VectorTest::build() {
     GlobalLogger->info("Build index {}", indexTypeToString(index->getIndexType()));
-    const std::string data_path = config["data_path"];
-    if (data_path.empty()) {
+    if (config.find("data_path") == config.end()) {
         throw std::runtime_error("Config file missing data_path");
     }
-    auto [data, p] = read_fvecs(data_path);
-    int num = p.first;
-    int dim = p.second;
-    std::vector<float> vec(data, data + num * dim);
-    std::vector<uint32_t> ids(num, 0);
-    for (int i = 0; i < num; i++) {
-        ids[i] = i + 1;
-    }
+    const std::string dataset_path = config["data_path"];
     Timer timer;
     timer.start();
-    index->build(vec, ids);
+    index->build(dataset_path);
     timer.stop();
     GlobalLogger->info("Build time: {} s", timer.elapsed());
-
     index->save(config["index_path"]);
     delete index;
-
-    flat_index = new FlatIndex(config["flat_index_conf"]);
-    flat_index->build(vec, ids);
-    flat_index->save(config["flat_index_path"]);
 }
 
 void VectorTest::storage_test() {
@@ -129,7 +118,7 @@ void VectorTest::storage_test() {
         index->search(std::vector<float>(query.begin() + i * dim, query.begin() + (i + 1) * dim), topk, ids_res, distances_res);
     }
     std::this_thread::sleep_for(std::chrono::seconds(10));
-
+    
     mem_monitor.stop();
     GlobalLogger->info("Storage test memory usage: {} %", mem_monitor.getAverageMemoryUsage());
 }
@@ -143,11 +132,7 @@ void VectorTest::dynamic_test() {
         GlobalLogger->error("Load index error: {}", e.what());
     }
 
-    Stat stat(2);
-    stat.setOperationName(OperationType::WRITE, "Write");
-    stat.setOperationName(OperationType::READ, "Read");
-
-    // 动态读写性能测试的数据随机生成
+    // 读取配置参数
     int test_scale = std::stoi(config["test_scale"]);
     float read_ratio = std::stof(config["read_ratio"]);
     int dim = 128; // 默认128维
@@ -158,30 +143,168 @@ void VectorTest::dynamic_test() {
     if (config.find("topk") != config.end()) {
         topk = std::stoi(config["topk"]);
     }
-    std::vector<float> vec = randVec(dim, test_scale);
-
-    Timer timer;
-    int write_count = 0;
-    int read_count = 0;
-    for (int i = 0; i < test_scale; i++) {
-        if (rand() / (float)RAND_MAX < read_ratio) {
-            read_count++;
-            timer.start();
-            std::vector<uint32_t> ids_res;
-            std::vector<float> distances_res;
-            index->search(std::vector<float>(vec.begin() + i * dim, vec.begin() + (i + 1) * dim), topk, ids_res, distances_res);
-            timer.stop();
-            stat.addOperation(OperationType::READ, timer.elapsed());
-        } else {
-            write_count++;
-            timer.start();
-            index->insert(std::vector<float>(vec.begin() + i * dim, vec.begin() + (i + 1) * dim), {(uint32_t)(i + 1)});
-            timer.stop();
-            stat.addOperation(OperationType::WRITE, timer.elapsed());
-        }
+    int thread_count = 4;
+    if (config.find("threads") != config.end()) {
+        thread_count = std::stoi(config["threads"]);
     }
-    GlobalLogger->info("Dynamic test write count: {}, read count: {}", write_count, read_count);
-    stat.printAll();
+    GlobalLogger->info("使用 {} 线程进行测试", thread_count);
+
+    // 预生成所有测试向量
+    std::vector<float> vec = randVec(dim, test_scale);
+    std::vector<std::vector<float>> vectors;
+    vectors.reserve(test_scale);
+    for (int i = 0; i < test_scale; i++) {
+        vectors.emplace_back(vec.begin() + i * dim, vec.begin() + (i + 1) * dim);
+    }
+
+    auto test_core = [&](float read_ratio) {
+        // 线程安全的统计对象
+        Stat stat(2);
+        stat.setOperationName(OperationType::WRITE, "Write");
+        stat.setOperationName(OperationType::READ, "Read");
+        
+        // 原子计数器
+        std::atomic<int> completed_ops(0);
+        std::atomic<int> write_count(0);
+        std::atomic<int> read_count(0);
+        
+        // 进度条参数
+        const int progress_bar_width = 50;
+        auto start_time = std::chrono::steady_clock::now();
+        
+        // 工作线程函数
+        auto worker = [&](int start, int end) {
+            Timer timer;
+            for (int i = start; i < end; i++) {
+                if (rand() / (float)RAND_MAX < read_ratio) {
+                    read_count++;
+                    timer.start();
+                    std::vector<uint32_t> ids_res;
+                    std::vector<float> distances_res;
+                    index->search(vectors[i], topk, ids_res, distances_res);
+                    timer.stop();
+                    stat.addOperation(OperationType::READ, timer.elapsed());
+                } else {
+                    write_count++;
+                    timer.start();
+                    index->insert(vectors[i], {(uint32_t)(i + 1)});
+                    timer.stop();
+                    stat.addOperation(OperationType::WRITE, timer.elapsed());
+                }
+                completed_ops++;
+            }
+        };
+        
+        // 进度条显示函数
+        auto progress_display = [&]() {
+            int last_progress = -1;
+            while (completed_ops < test_scale) {
+                int current_progress = static_cast<int>(
+                    static_cast<float>(completed_ops) / test_scale * progress_bar_width);
+                
+                if (current_progress != last_progress) {
+                    last_progress = current_progress;
+                    auto elapsed = std::chrono::steady_clock::now() - start_time;
+                    auto seconds = std::chrono::duration_cast<std::chrono::seconds>(elapsed).count();
+                    
+                    std::cout << "\r[";
+                    for (int j = 0; j < progress_bar_width; j++) {
+                        std::cout << (j <= current_progress ? '=' : ' ');
+                    }
+                    std::cout << "] " 
+                            << static_cast<int>(static_cast<float>(completed_ops) / test_scale * 100) 
+                            << "% (" << completed_ops << "/" << test_scale 
+                            << ") 已用时间: " << seconds << "秒";
+                    std::cout.flush();
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            
+            // 完成进度条
+            std::cout << "\r[";
+            for (int j = 0; j < progress_bar_width; j++) {
+                std::cout << '=';
+            }
+            std::cout << "] 100% (" << test_scale << "/" << test_scale << ") 已完成\n";
+        };
+        
+        GlobalLogger->info("开始动态测试，总操作数: {}", test_scale);
+        
+        // 创建并启动工作线程
+        std::vector<std::thread> threads;
+        int ops_per_thread = test_scale / thread_count;
+        int remainder = test_scale % thread_count;
+        int start_index = 0;
+        
+        for (int i = 0; i < thread_count; i++) {
+            int end_index = start_index + ops_per_thread + (i < remainder ? 1 : 0);
+            threads.emplace_back(worker, start_index, end_index);
+            start_index = end_index;
+        }
+        
+        // 启动进度条线程
+        std::thread progress_thread(progress_display);
+        
+        // 等待所有工作线程完成
+        for (auto& t : threads) {
+            t.join();
+        }
+        
+        // 等待进度条线程完成
+        progress_thread.join();
+        
+        // 计算总耗时
+        auto total_time = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start_time).count();
+        
+        // 获取统计结果
+        double write_total_time = stat.getTotalTime(OperationType::WRITE);
+        int write_calls = stat.getCallCount(OperationType::WRITE);
+        double read_total_time = stat.getTotalTime(OperationType::READ);
+        int read_calls = stat.getCallCount(OperationType::READ);
+        
+        // 计算延迟和吞吐量
+        double write_avg_latency = write_calls > 0 ? write_total_time / write_calls : 0;
+        double read_avg_latency = read_calls > 0 ? read_total_time / read_calls : 0;
+        
+        double write_throughput = total_time > 0 ? static_cast<double>(write_calls) / total_time * 1000 : 0;
+        double read_throughput = total_time > 0 ? static_cast<double>(read_calls) / total_time * 1000 : 0;
+        double total_throughput = total_time > 0 ? static_cast<double>(test_scale) / total_time * 1000 : 0;
+        
+        // 输出结果
+        GlobalLogger->info("动态测试完成，总耗时: {} 毫秒", total_time);
+        GlobalLogger->info("Write 操作次数: {}, Read 操作次数: {}", write_calls, read_calls);
+        
+        GlobalLogger->info("Write 平均延迟: {:.6f} 秒", write_avg_latency);
+        GlobalLogger->info("Read 平均延迟: {:.6f} 秒", read_avg_latency);
+        
+        GlobalLogger->info("Write 吞吐量: {:.2f} 操作/秒", write_throughput);
+        GlobalLogger->info("Read 吞吐量: {:.2f} 操作/秒", read_throughput);
+        GlobalLogger->info("总吞吐量: {:.2f} 操作/秒", total_throughput);
+        
+        // 输出详细统计
+        stat.printAll();
+    };
+
+    bool total_test = false;
+    if (config.find("total_test") != config.end()) {
+        total_test = config["total_test"] == "true";
+    }
+
+    if (total_test) {
+        for (int i = 10; i >= 0; i--) {
+            GlobalLogger->info("Dynamic test read ratio {}%", i * 10);
+            config["read_ratio"] = std::to_string(i * 0.1);
+            test_core(i * 0.1);
+        }
+    } else {
+        float read_ratio = 0.5;
+        if (config.find("read_ratio") != config.end()) {
+            read_ratio = std::stof(config["read_ratio"]);
+        }
+        GlobalLogger->info("Dynamic test read ratio {}%", read_ratio * 100);
+        test_core(read_ratio);
+    }
 }
 
 void VectorTest::recall_test() {
@@ -230,15 +353,6 @@ void VectorTest::recall_test() {
                 correct++;
             }
         }
-
-        // GlobalLogger->info("Flat result: ");
-        // for (int j = 0; j < topk; j++) {
-        //     GlobalLogger->info("Flat result: {}, {}", ids_real[j], distances_real[j]);
-        // }
-        // GlobalLogger->info("Index result: ");
-        // for (int j = 0; j < topk; j++) {
-        //     GlobalLogger->info("Index result: {}, {}", ids_res[j], distances_res[j]);
-        // }
 
         total_correct += correct;
         // 每查询10次，输出一次召回率

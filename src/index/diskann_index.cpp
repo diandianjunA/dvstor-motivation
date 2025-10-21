@@ -1,6 +1,8 @@
 #include "index/diskann_index.h"
 #include "logger.h"
 #include "config.h"
+#include "util.h"
+#include <sys/mman.h>
 
 DiskANNIndex::DiskANNIndex(const std::string& index_conf) : VectorIndex(IndexType::DiskANN, index_conf), index_factory(nullptr) {
     GlobalLogger->info("DiskANNIndex created with config: {}", index_conf);
@@ -69,6 +71,55 @@ DiskANNIndex::~DiskANNIndex() {
 
 void DiskANNIndex::build(const std::vector<float>& vecs, const std::vector<uint32_t>& ids) {
     diskann_index->build(vecs.data(), ids.size(), ids);
+}
+
+void DiskANNIndex::build(const std::string& dataset_path) {
+        // 使用内存映射打开文件
+    auto [mapped_data, sizes] = mmap_fvecs(dataset_path);
+    size_t num = sizes.first;
+    size_t dim = sizes.second;
+
+    // diskann需要先build再insert
+    // 因此先分出一部分向量来build
+    int build_num = std::min(num, (size_t)1000000);
+    std::vector<float> build_vecs(build_num * dim);
+    for (int i = 0; i < build_num; ++i) {
+        std::copy(mapped_data + i * (dim + 1) + 1, mapped_data + (i + 1) * (dim + 1), build_vecs.begin() + i * dim);
+    }
+    std::vector<uint32_t> build_ids(build_num);
+    for (int i = 0; i < build_num; ++i) {
+        build_ids[i] = i + 1;
+    }
+    diskann_index->build(build_vecs.data(), build_num, build_ids);
+    // 提前释放build_vecs
+    build_vecs.clear();
+    build_vecs.shrink_to_fit();
+
+    const size_t batch_size = 100000; // 每个批次处理10万个向量
+    std::vector<float> insert_vecs(batch_size * dim);
+    
+    for (size_t start = build_num; start < num; start += batch_size) {
+        size_t end = std::min(start + batch_size, num);
+        size_t batch_count = end - start;
+        
+        for (int i = 0; i < batch_count; ++i) {
+            std::copy(mapped_data + (start + i) * (dim + 1) + 1, mapped_data + (start + i + 1) * (dim + 1), insert_vecs.begin() + i * dim);
+        }
+
+        // 输出第一个向量作为调试
+        GlobalLogger->info("Inserting vector[0]: ({}, {}, ..., {})", insert_vecs[0], insert_vecs[1], insert_vecs[dim-1]);
+
+        for (int i = 0; i < batch_count; ++i) {
+            diskann_index->insert_point(insert_vecs.data() + i * dim, start + i + 1);
+        }
+        
+        // 打印进度
+        GlobalLogger->info("Processed {}/{} vectors ({:.1f}%)", 
+                          end, num, 100.0 * end / num);
+    }
+
+    // 解除内存映射
+    munmap(const_cast<float*>(mapped_data), num * (dim + 1) * sizeof(float) + sizeof(uint32_t));
 }
 
 void DiskANNIndex::insert(const std::vector<float>& vec, const std::vector<uint32_t>& ids) {

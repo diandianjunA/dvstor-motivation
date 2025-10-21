@@ -4,43 +4,11 @@
 #include <vector>
 #include "util.h"
 
-// TEST(DISABLED_HNSWTest, insert) {
-TEST(HNSWTest, insert) {
-    HNSWIndex hnsw_index("../../config/index_conf/hnsw1.ini");
-    int count = 1000;
-    std::vector<float> vec = randVec(1024, count); // 1024维向量，所有值为0.5
-    std::vector<uint32_t> ids(count, 0); // 向量ID为1
-    for (int i = 0; i < count; i++) {
-        ids[i] = i;
-    }
-    EXPECT_NO_THROW(hnsw_index.insert(vec, ids));
-}
-
-// TEST(DISABLED_HNSWTest, search) {
-TEST(HNSWTest, search) {
-    HNSWIndex hnsw_index("../../config/index_conf/hnsw1.ini");
-    int count = 1000;
-    std::vector<float> vec = randVec(1024, count); // 1024维向量，所有值为0.5
-    std::vector<uint32_t> ids(count, 0); // 向量ID为1
-    for (int i = 0; i < count; i++) {
-        ids[i] = i;
-    }
-    EXPECT_NO_THROW(hnsw_index.insert(vec, ids));
-    std::vector<float> query(1024, 0.5); // 1024维向量，所有值为0.5
-    std::vector<uint32_t> ids_res;
-    std::vector<float> distances_res;
-    EXPECT_NO_THROW(hnsw_index.search(query, 10, ids_res, distances_res));
-    EXPECT_EQ(ids_res.size(), 10);
-    for (int i = 0; i < ids_res.size(); i++) {
-        GlobalLogger->info("search result: {}, {}", distances_res[i], ids_res[i]);
-    }
-}
-
 // TEST(DISABLED_HNSWTest, save) {
 TEST(HNSWTest, save) {
-    HNSWIndex hnsw_index("../../config/index_conf/hnsw2.ini");
+    HNSWIndex hnsw_index("../../config/index_conf/hnsw128dim10K.ini");
     // 读取数据
-    const std::string data_path = "../../data/sift/sift_base.fvecs";
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
     auto [data, p] = read_fvecs(data_path);
     int num = p.first;
     int dim = p.second;
@@ -50,13 +18,55 @@ TEST(HNSWTest, save) {
         ids[i] = i;
     }
     EXPECT_NO_THROW(hnsw_index.insert(vec, ids));
-    EXPECT_NO_THROW(hnsw_index.save("../../index/hnsw_index/index1"));
+    EXPECT_NO_THROW(hnsw_index.save("/data1/xjs/index/hnsw_index/128dim10K"));
+}
+
+TEST(HNSWTest, build) {
+    HNSWIndex hnsw_index("../../config/index_conf/hnsw128dim10K.ini");
+    // 读取数据
+    const std::string data_path = "/data1/xjs/random_dataset/vec128dim10K.fvecs";
+    EXPECT_NO_THROW(hnsw_index.build(data_path));
+    EXPECT_NO_THROW(hnsw_index.save("/data1/xjs/index/hnsw_index/128dim10K"));
 }
 
 TEST(HNSWTest, load) {
-    HNSWIndex hnsw_index("../../config/index_conf/hnsw2.ini");
-    EXPECT_NO_THROW(hnsw_index.load("../../index/hnsw_index/index1"));
+    HNSWIndex hnsw_index("../../config/index_conf/hnsw128dim10K.ini");
+    EXPECT_NO_THROW(hnsw_index.load("/data1/xjs/index/hnsw_index/128dim10K"));
     std::vector<float> query(128, 0.5); // 1024维向量，所有值为0.5
+    std::vector<uint32_t> ids_res;
+    std::vector<float> distances_res;
+    EXPECT_NO_THROW(hnsw_index.search(query, 10, ids_res, distances_res));
+    EXPECT_EQ(ids_res.size(), 10);
+    for (int i = 0; i < ids_res.size(); i++) {
+        GlobalLogger->info("search result: {}, {}", distances_res[i], ids_res[i]);
+    }
+}
+
+// TEST(DISABLED_HNSWTest, insert) {
+TEST(HNSWTest, insert) {
+    HNSWIndex hnsw_index("../../config/index_conf/hnsw128dim10K.ini");
+    EXPECT_NO_THROW(hnsw_index.load("/data1/xjs/index/hnsw_index/128dim10K"));
+    int count = 1000;
+    std::vector<float> vec = randVec(128, count); // 128维向量，所有值为0.5
+    std::vector<uint32_t> ids(count, 0); // 向量ID为1
+    for (int i = 0; i < count; i++) {
+        ids[i] = i;
+    }
+    EXPECT_NO_THROW(hnsw_index.insert(vec, ids));
+}
+
+// TEST(DISABLED_HNSWTest, search) {
+TEST(HNSWTest, search) {
+    HNSWIndex hnsw_index("../../config/index_conf/hnsw128dim10K.ini");
+    EXPECT_NO_THROW(hnsw_index.load("/data1/xjs/index/hnsw_index/128dim10K"));
+    int count = 1000;
+    std::vector<float> vec = randVec(128, count); // 128维向量，所有值为0.5
+    std::vector<uint32_t> ids(count, 0); // 向量ID为1
+    for (int i = 0; i < count; i++) {
+        ids[i] = i;
+    }
+    EXPECT_NO_THROW(hnsw_index.insert(vec, ids));
+    std::vector<float> query(128, 0.5); // 128维向量，所有值为0.5
     std::vector<uint32_t> ids_res;
     std::vector<float> distances_res;
     EXPECT_NO_THROW(hnsw_index.search(query, 10, ids_res, distances_res));

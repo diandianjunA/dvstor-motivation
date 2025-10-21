@@ -4,6 +4,8 @@
 #include "faiss/IndexFlat.h"
 #include <fstream>
 #include "faiss/index_io.h"
+#include "util.h"
+#include <sys/mman.h>
 
 FlatIndex::FlatIndex(const std::string& index_conf) : VectorIndex(IndexType::FLAT, index_conf) {
     GlobalLogger->info("FlatIndex created with config: {}", index_conf);
@@ -29,6 +31,36 @@ void FlatIndex::build(const std::vector<float>& vecs, const std::vector<uint32_t
     GlobalLogger->info("FlatIndex build with {} vectors", ids.size());
     std::vector<faiss::idx_t> faiss_ids(ids.begin(), ids.end());
     this->id_map->add_with_ids(ids.size(), vecs.data(), faiss_ids.data());
+}
+
+void FlatIndex::build(const std::string& dataset_path) {
+    // 使用内存映射打开文件
+    auto [mapped_data, sizes] = mmap_fvecs(dataset_path);
+    size_t num = sizes.first;
+    size_t dim = sizes.second;
+
+    const size_t num_threads = std::thread::hardware_concurrency();
+    std::vector<std::thread> threads;
+
+    const size_t batch_size = 100000; // 每个批次处理10万个向量
+    
+    for (size_t start = 0; start < num; start += batch_size) {
+        size_t end = std::min(start + batch_size, num);
+        size_t batch_count = end - start;
+        
+        std::vector<faiss::idx_t> ids(batch_count);
+        for (size_t i = 0; i < batch_count; i++) {
+            ids[i] = (faiss::idx_t)(start + i);
+        }
+
+        this->id_map->add_with_ids(batch_count, mapped_data + start * (dim + 1) + 1, ids.data());
+        
+        // 打印进度
+        GlobalLogger->info("Processed {}/{} vectors ({:.1f}%)", 
+                          end, num, 100.0 * end / num);
+    }
+    // 解除内存映射
+    munmap(const_cast<float*>(mapped_data), num * (dim + 1) * sizeof(float) + sizeof(uint32_t));
 }
 
 void FlatIndex::insert(const std::vector<float>& vec, const std::vector<uint32_t>& ids) {

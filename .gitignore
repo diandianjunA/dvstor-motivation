@@ -2,8 +2,9 @@
 build/
 data/
 /index/
-lib/diskann/libdiskann.a
-lib/faiss/libfaiss.a
+lib/libdiskann.a
+lib/libfaiss.a
+lib/libmilvus_sdk.a
 log/
 test/.vscode/
 test/build/

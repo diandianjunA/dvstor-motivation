@@ -24,8 +24,8 @@ FIND_PACKAGE(OpenMP REQUIRED)
 endif()
 
 include_directories(src/cuda)
-link_directories(../lib/diskann)
-link_directories(../lib/faiss)
+link_directories(/home/xjs/milvus-sdk-cpp/cmake_build/_deps/grpc-build)
+link_directories(../lib)
 link_directories(/usr/local/lib)
 link_directories(/usr/lib/x86_64-linux-gnu)
 link_directories(/usr/local/cuda/lib64)
@@ -56,6 +56,13 @@ file(GLOB MEMORY_MONITOR_TEST_SOURCES
     ../src/logger.cpp
     ../src/config.cpp
     ../src/component/memory_monitor.cpp
+)
+
+file(GLOB MILVUS_TEST_SOURCES
+    ../src/logger.cpp
+    ../src/config.cpp
+    ../src/index/milvus_index.cpp
+    ../src/util.cpp
 )
 
 add_executable(hnsw_test hnsw_test.cpp ${HNSW_TEST_SOURCES})

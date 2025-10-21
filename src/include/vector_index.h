@@ -2,13 +2,15 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <stdint.h>
 
 enum class IndexType {
     FLAT,
     HNSW,
     DiskANN,
     PipeANN,
-    CAGRA
+    CAGRA,
+    Milvus
 };
 
 IndexType indexTypeFromString(const std::string& type_str);
@@ -21,6 +23,8 @@ public:
     virtual~VectorIndex() = default;
 
     virtual void build(const std::vector<float>& vecs, const std::vector<uint32_t>& ids) = 0;
+
+    virtual void build(const std::string& dataset_path) = 0;
 
     virtual void insert(const std::vector<float>& vec, const std::vector<uint32_t>& ids) = 0;
 
